@@ -40,8 +40,8 @@ import com.example.productexplorer.ui.theme.ProductExplorerTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.remember
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 // ─────────────────────────────────────────────────────────────
 // Modèle (TP6 – étape 1 : ajout de l'id)
@@ -76,9 +76,8 @@ class MainActivity : ComponentActivity() {
                     // TP5 : ProductHomeScreen(featuredProduct = sampleProduct(), ...)
                     // TP6/TP7 : le catalogue devient l'écran de démarrage
                     // TP9 : MainActivity appelle le composable stateful
+                    // TP10 : les produits et catégories viennent du ViewModel
                     ProductCatalogContainer(
-                        products = sampleProducts(),
-                        categories = sampleCategories(),
                         onProductClick = {
                             // Plus tard : ouvrir le détail du produit
                         },
@@ -183,30 +182,26 @@ fun sampleCategories(): List<String> {
 // ═════════════════════════════════════════════════════════════
 
 // ═════════════════════════════════════════════════════════════
-// TP9 – Composable stateful : il possède l'état
+// TP10 – ViewModel : il possède l'état de l'écran catalogue
 // ═════════════════════════════════════════════════════════════
 
-@Composable
-fun ProductCatalogContainer(
-    products: List<ProductUi>,
-    categories: List<String>,
-    onProductClick: (ProductUi) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var searchQuery by rememberSaveable {
-        mutableStateOf("")
-    }
+class ProductCatalogViewModel : ViewModel() {
 
-    var showOnlyInStock by rememberSaveable {
-        mutableStateOf(false)
-    }
+    private val allProducts: List<ProductUi> = sampleProducts()
 
-    var favoriteProductIds by rememberSaveable {
-        mutableStateOf(listOf<Int>())
-    }
+    val categories: List<String> = sampleCategories()
 
-    val filteredProducts = remember(products, searchQuery, showOnlyInStock) {
-        products.filter { product ->
+    var searchQuery by mutableStateOf("")
+        private set
+
+    var showOnlyInStock by mutableStateOf(false)
+        private set
+
+    var favoriteProductIds by mutableStateOf(listOf<Int>())
+        private set
+
+    val filteredProducts: List<ProductUi>
+        get() = allProducts.filter { product ->
             val matchesSearch =
                 product.title.contains(searchQuery, ignoreCase = true) ||
                         product.brand.contains(searchQuery, ignoreCase = true) ||
@@ -217,31 +212,43 @@ fun ProductCatalogContainer(
 
             matchesSearch && matchesStock
         }
+
+    fun onSearchQueryChange(newValue: String) {
+        searchQuery = newValue
     }
 
-    fun toggleFavorite(productId: Int) {
+    fun onToggleStockFilter() {
+        showOnlyInStock = !showOnlyInStock
+    }
+
+    fun onFavoriteClick(productId: Int) {
         favoriteProductIds = if (favoriteProductIds.contains(productId)) {
             favoriteProductIds - productId
         } else {
             favoriteProductIds + productId
         }
     }
+}
 
+// ═════════════════════════════════════════════════════════════
+// TP10 – Container : passerelle entre le ViewModel et l'écran
+// ═════════════════════════════════════════════════════════════
+
+@Composable
+fun ProductCatalogContainer(
+    onProductClick: (ProductUi) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: ProductCatalogViewModel = viewModel()
+) {
     ProductCatalogScreen(
-        products = filteredProducts,
-        categories = categories,
-        searchQuery = searchQuery,
-        onSearchQueryChange = { newValue ->
-            searchQuery = newValue
-        },
-        showOnlyInStock = showOnlyInStock,
-        onToggleStockFilter = {
-            showOnlyInStock = !showOnlyInStock
-        },
-        favoriteProductIds = favoriteProductIds,
-        onFavoriteClick = { productId ->
-            toggleFavorite(productId)
-        },
+        products = viewModel.filteredProducts,
+        categories = viewModel.categories,
+        searchQuery = viewModel.searchQuery,
+        onSearchQueryChange = viewModel::onSearchQueryChange,
+        showOnlyInStock = viewModel.showOnlyInStock,
+        onToggleStockFilter = viewModel::onToggleStockFilter,
+        favoriteProductIds = viewModel.favoriteProductIds,
+        onFavoriteClick = viewModel::onFavoriteClick,
         onProductClick = onProductClick,
         modifier = modifier
     )
@@ -826,17 +833,23 @@ fun AddToCartButton(
 // Previews
 // ═════════════════════════════════════════════════════════════
 
-// TP9 – previews du composable stateful
+// TP10 – previews de l'écran stateless (sans ViewModel)
 @Preview(
     showBackground = true,
     name = "Catalogue - Light Theme"
 )
 @Composable
-fun ProductCatalogContainerLightPreview() {
+fun ProductCatalogScreenLightPreview() {
     ProductExplorerTheme(darkTheme = false) {
-        ProductCatalogContainer(
+        ProductCatalogScreen(
             products = sampleProducts(),
             categories = sampleCategories(),
+            searchQuery = "",
+            onSearchQueryChange = {},
+            showOnlyInStock = false,
+            onToggleStockFilter = {},
+            favoriteProductIds = listOf(1),
+            onFavoriteClick = {},
             onProductClick = {}
         )
     }
@@ -847,29 +860,16 @@ fun ProductCatalogContainerLightPreview() {
     name = "Catalogue - Dark Theme"
 )
 @Composable
-fun ProductCatalogContainerDarkPreview() {
+fun ProductCatalogScreenDarkPreview() {
     ProductExplorerTheme(darkTheme = true) {
-        ProductCatalogContainer(
-            products = sampleProducts(),
-            categories = sampleCategories(),
-            onProductClick = {}
-        )
-    }
-}
-
-// TP9 – preview de l'écran stateless
-@Preview(showBackground = true)
-@Composable
-fun ProductCatalogScreenStatelessPreview() {
-    ProductExplorerTheme {
         ProductCatalogScreen(
             products = sampleProducts(),
             categories = sampleCategories(),
-            searchQuery = "",
+            searchQuery = "audio",
             onSearchQueryChange = {},
-            showOnlyInStock = false,
+            showOnlyInStock = true,
             onToggleStockFilter = {},
-            favoriteProductIds = listOf(1),
+            favoriteProductIds = listOf(2),
             onFavoriteClick = {},
             onProductClick = {}
         )
